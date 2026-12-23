@@ -9,6 +9,7 @@ import type {
   ReadyChanged,
   RematchRequest,
   ServerRegistry,
+  SessionSnapshot,
   SessionState,
   SetReady,
   Team,
@@ -277,6 +278,14 @@ export class LobbyRoom extends Room<LobbyState> {
       }
       this.state.match = null as unknown as MatchRefState;
       this.clearReadiness();
+
+      // Players who disconnected mid-match and never reconnected are removed
+      // so they do not block the next start.
+      const disconnected = this.state.players.filter((p) => p.status === 'disconnected');
+      for (const player of disconnected) {
+        this.removePlayer(player.id, true);
+      }
+
       this.transitionLifecycle('CONFIGURING');
 
       // Broadcast the chosen action so the UI can label it.
@@ -439,9 +448,10 @@ export class LobbyRoom extends Room<LobbyState> {
     const player = this.state.players.find((p) => p.id === playerId);
     if (!player) return;
     player.status = status;
-    if (status === 'connected') {
-      this.reconnectRecords.delete(playerId);
-    }
+    // Do NOT delete the lobby reconnect record while the player is in the match.
+    // The record must remain valid so a mid-match disconnect can be recovered
+    // with the original token. Deletion happens on successful lobby reconnect,
+    // consented leave, and room dispose.
   }
 
   private toSessionState(): SessionState {
@@ -502,34 +512,41 @@ export class LobbyRoom extends Room<LobbyState> {
   private removePlayer(playerId: string, consented: boolean) {
     const idx = this.state.players.findIndex((p) => p.id === playerId);
     if (idx === -1) return;
+
+    const wasHost = this.state.players[idx].isHost;
     this.state.players.splice(idx, 1);
 
-    this.state.teams.forEach((team) => {
-      if (team.playerId === playerId) team.playerId = null as unknown as string;
-    });
+    const team = this.state.teams.find((t) => t.playerId === playerId);
+    if (team) {
+      team.playerId = null as unknown as string;
+    }
 
-    const record = this.reconnectRecords.get(playerId);
-    if (record) {
-      clearTimeout(record.timer);
-      this.reconnectRecords.delete(playerId);
+    if (wasHost) {
+      this.migrateHost(playerId);
     }
 
     this.clearReadiness();
     this.broadcast('player_left', { type: 'player_left', playerId });
 
-    // If the removed player was host, migrate immediately.
-    const wasHost = this.state.hostPlayerId === playerId;
-    if (wasHost) {
-      this.migrateHost(playerId);
+    if (consented) {
+      const record = this.reconnectRecords.get(playerId);
+      if (record) {
+        clearTimeout(record.timer);
+        this.reconnectRecords.delete(playerId);
+      }
     }
 
-    if (this.state.players.length === 0 || (consented && this.state.hostPlayerId === playerId)) {
+    if (this.state.players.length === 0) {
+      this.transitionLifecycle('CLOSED');
       this.disconnect().catch(() => undefined);
     }
   }
 
   private clearReadiness() {
-    this.state.readyPlayerIds.length = 0;
+    if (this.state.readyPlayerIds.length > 0) {
+      this.state.readyPlayerIds.length = 0;
+      this.broadcast('ready_cleared', { type: 'ready_cleared' });
+    }
   }
 
   private evaluateReadyState() {
@@ -545,23 +562,27 @@ export class LobbyRoom extends Room<LobbyState> {
   private transitionLifecycle(next: LifecycleState) {
     if (this.state.lifecycle === next) return;
     this.state.lifecycle = next;
+    // Keep all clients synchronised on lifecycle transitions.
+    const snapshot: SessionSnapshot = {
+      type: 'session_snapshot',
+      session: this.toSessionState(),
+    };
+    this.broadcast('session_snapshot', snapshot);
   }
 }
 
-function applyConfigPatch(cfg: MatchConfigState, patch: Partial<MatchConfig>) {
-  if (patch.worldId !== undefined) cfg.worldId = patch.worldId;
-  if (patch.mapId !== undefined) cfg.mapId = patch.mapId;
-  if (patch.battleType !== undefined) cfg.battleType = patch.battleType;
-  if (patch.recipeSetId !== undefined) cfg.recipeSetId = patch.recipeSetId;
-  if (patch.padSize !== undefined) cfg.padSize = patch.padSize;
-  if (patch.matchLimit !== undefined) {
-    cfg.matchLimit.kind = patch.matchLimit.kind;
-    cfg.matchLimit.value = patch.matchLimit.value;
+function applyConfigPatch(state: MatchConfigState, patch: Partial<MatchConfig>): void {
+  if (patch.worldId !== undefined) state.worldId = patch.worldId;
+  if (patch.mapId !== undefined) state.mapId = patch.mapId;
+  if (patch.battleType !== undefined) state.battleType = patch.battleType;
+  if (patch.recipeSetId !== undefined) state.recipeSetId = patch.recipeSetId;
+  if (patch.padSize !== undefined) state.padSize = patch.padSize;
+  if (patch.computerTeams !== undefined) state.computerTeams = patch.computerTeams;
+  if (patch.computerDifficulty !== undefined) state.computerDifficulty = patch.computerDifficulty;
+  if (patch.radarVisible !== undefined) state.radarVisible = patch.radarVisible;
+  if (patch.statsVisible !== undefined) state.statsVisible = patch.statsVisible;
+  if (patch.matchLimit) {
+    state.matchLimit.kind = patch.matchLimit.kind;
+    state.matchLimit.value = patch.matchLimit.value;
   }
-  if (patch.computerTeams !== undefined) cfg.computerTeams = patch.computerTeams;
-  if (patch.computerDifficulty !== undefined) cfg.computerDifficulty = patch.computerDifficulty;
-  if (patch.radarVisible !== undefined) cfg.radarVisible = patch.radarVisible;
-  if (patch.statsVisible !== undefined) cfg.statsVisible = patch.statsVisible;
 }
-
-export { validateMatchConfig };

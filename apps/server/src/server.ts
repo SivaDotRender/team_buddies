@@ -118,6 +118,7 @@ export function createServerApp(): ServerApp {
   app.post('/sessions/:code/join', async (req, res) => {
     const code = String(req.params.code).toUpperCase();
     const playerName = String(req.body?.playerName || 'Player');
+    const reconnectToken = req.body?.reconnectToken;
     const roomId = findLobbyRoomId(code);
 
     if (!roomId) {
@@ -125,7 +126,10 @@ export function createServerApp(): ServerApp {
     }
 
     try {
-      const reservation = await matchMaker.joinById(roomId, { playerName });
+      const reservation = await matchMaker.joinById(roomId, {
+        playerName,
+        ...(typeof reconnectToken === 'string' && { reconnectToken }),
+      });
       return res.status(200).json({
         roomId,
         sessionId: reservation.room.roomId,
