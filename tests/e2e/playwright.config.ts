@@ -4,12 +4,16 @@ export default defineConfig({
   testDir: './specs',
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  retries: process.env.CI ? 1 : 0,
   workers: 1,
-  reporter: 'list',
+  reporter: [['list'], ['html', { outputFolder: 'playwright-report' }]],
+  outputDir: './test-results',
   use: {
     baseURL: process.env.CLIENT_URL || 'http://localhost:5173',
-    trace: 'on-first-retry',
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
+    actionTimeout: 10000,
   },
   projects: [
     {
@@ -18,8 +22,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'pnpm --filter @team-buddies/server dev',
-    url: 'http://localhost:2567/health',
+    command: 'pnpm --filter @team-buddies/client dev',
+    url: 'http://localhost:5173',
     reuseExistingServer: !process.env.CI,
+    timeout: 120000,
   },
 });

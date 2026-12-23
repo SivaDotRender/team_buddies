@@ -23,7 +23,10 @@ Thumbs.db
 
 # Coverage / reports
 coverage/
-reports/qa/*
+reports/qa/e2e/
+reports/qa/*.log
+reports/qa/*/
+!reports/qa/*.md
 !reports/qa/.gitkeep
 
 # Assets pipeline outputs (large binaries; keep manifest/schema)
@@ -32,6 +35,11 @@ assets/converted/
 assets/.cache/
 assets/*.tmp
 assets/pipeline-lock.json
+
+# Playwright generated artifacts
+tests/e2e/playwright-report/
+tests/e2e/test-results/
+tests/e2e/raf-test.mjs
 
 # Editor directories
 .idea/
