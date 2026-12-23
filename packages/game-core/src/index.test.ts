@@ -426,37 +426,25 @@ describe('MatchSimulation', () => {
 
   it('ends a deathmatch when one team remains', () => {
     const sim = new MatchSimulation({
-      config: { ...baseConfig, computerTeams: 0 },
+      config: { ...baseConfig, computerTeams: 1 },
       level: getMap('park', 'battle-hill')!,
       seed: 3,
-      humanPlayerIds: ['p1', 'p2'],
+      humanPlayerIds: ['p1'],
     });
 
-    const buddies = Object.values(sim.state.entities).filter(isBuddy);
-    const shooter = buddies.find((b) => b.teamId === 0)!;
-    const target = buddies.find((b) => b.teamId === 1)!;
-
-    shooter.position.x = target.position.x - 5;
-    shooter.position.z = target.position.z;
+    // Kill every computer-team buddy directly so the test exercises only
+    // the victory condition, not AI combat accuracy.
+    for (const entity of Object.values(sim.state.entities)) {
+      if (isBuddy(entity) && entity.teamId === 1) {
+        entity.health = 0;
+        entity.state = 'dead';
+        entity.active = false;
+      }
+    }
 
     let ended = false;
-    for (let i = 0; i < 1200 && !ended; i++) {
-      const liveEnemy = Object.values(sim.state.entities).find(
-        (e): e is BuddyEntity =>
-          isBuddy(e) && e.teamId === 1 && e.active && e.state !== 'dead'
-      ) ?? target;
-      const output = sim.tick(16, [
-        {
-          frame: i,
-          playerId: 'p1',
-          unitId: shooter.id,
-          actions: {
-            ...emptyActions(),
-            aim: { x: liveEnemy.position.x, y: liveEnemy.position.y + 1.2, z: liveEnemy.position.z },
-            fire: true,
-          },
-        },
-      ]);
+    for (let i = 0; i < 60 && !ended; i++) {
+      const output = sim.tick(16, []);
       ended = output.events.some((e) => e.type === 'match_ended');
     }
 

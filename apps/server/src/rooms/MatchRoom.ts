@@ -16,14 +16,11 @@ import {
   MatchSimulation,
   getMap,
   resetEntityIdCounter,
-  AiController,
-  isBuddy,
   type TeamId,
   type PlayerId,
   type EntityId,
   type PlayerCommand,
   type MatchEvent as CoreMatchEvent,
-  type LevelData,
 } from '@team-buddies/game-core';
 import { findLobbyRoom } from '../sessionRegistry.js';
 import { MatchRoomState, TeamResultState, EntityState } from '../schema/MatchState.js';
@@ -74,14 +71,11 @@ function makeToken(): string {
  * - Notifies the owning LobbyRoom when the match ends.
  */
 export class MatchRoom extends Room<MatchRoomState> {
-  private lockedConfig!: LockedMatchConfig;
   private lobbyRoomId!: string;
   private sim!: MatchSimulation;
-  private level!: LevelData;
   private playerSlots = new Map<PlayerId, PlayerSlot>();
   private clientPlayerMap = new Map<string, PlayerId>();
   private inputBuffer = new Map<number, Map<PlayerId, PlayerCommand>>();
-  private aiControllers = new Map<TeamId, AiController>();
   private tickTimer!: ReturnType<typeof setInterval>;
   private snapshotTimer!: ReturnType<typeof setInterval>;
   private currentFrame = 0;
@@ -91,16 +85,17 @@ export class MatchRoom extends Room<MatchRoomState> {
   onCreate(options: MatchRoomOptions) {
     this.autoDispose = false;
     this.roomId = options.id ?? makeId('match');
-    this.lockedConfig = options.lockedConfig;
     this.lobbyRoomId = options.lobbyRoomId;
 
     const level = getMap(options.lockedConfig.worldId, options.lockedConfig.mapId);
     if (!level) {
       throw new Error(`Unknown map: ${options.lockedConfig.worldId}/${options.lockedConfig.mapId}`);
     }
-    this.level = level;
 
     const humanPlayerIds = options.players.map((p) => p.id);
+    const disconnectedPlayerIds = options.players
+      .filter((p) => p.status === 'disconnected')
+      .map((p) => p.id);
     const seed = options.seed ?? Date.now();
 
     resetEntityIdCounter();
@@ -109,6 +104,7 @@ export class MatchRoom extends Room<MatchRoomState> {
       level,
       seed,
       humanPlayerIds,
+      disconnectedPlayerIds,
     });
 
     // Build player slots mapping every human player to their active unit.
@@ -163,6 +159,7 @@ export class MatchRoom extends Room<MatchRoomState> {
       slot.reconnectTimer = undefined;
     }
     this.clientPlayerMap.set(client.sessionId, slot.playerId);
+    this.sim.markPlayerReconnected(slot.playerId);
 
     client.send('reconnect_token', {
       type: 'reconnect_token',
@@ -182,6 +179,7 @@ export class MatchRoom extends Room<MatchRoomState> {
     if (!slot) return;
 
     slot.connected = false;
+    this.sim.markPlayerDisconnected(playerId);
     this.notifyLobbyPlayerStatus(playerId, 'disconnected');
 
     if (consented) {
@@ -276,9 +274,9 @@ export class MatchRoom extends Room<MatchRoomState> {
 
     const commands: PlayerCommand[] = Array.from(frameBuffer.values());
 
-    // Fill disconnected human teams with AI commands.
-    commands.push(...this.generateAiCommandsForDisconnectedHumans());
-
+    // MatchSimulation generates AI commands internally for computer teams
+    // and for human teams whose player is disconnected, so there is no
+    // duplicated AI generation here.
     const output = this.sim.tick(TICK_MS, commands);
 
     this.pruneInputBuffer();
@@ -287,41 +285,6 @@ export class MatchRoom extends Room<MatchRoomState> {
 
     this.syncStateToRoomState();
     this.processEvents(output.events);
-  }
-
-  private generateAiCommandsForDisconnectedHumans(): PlayerCommand[] {
-    const out: PlayerCommand[] = [];
-    for (const slot of this.playerSlots.values()) {
-      if (slot.connected && !slot.permanentAi) continue;
-
-      // Computer teams are already AI-controlled inside MatchSimulation.
-      const team = this.sim.state.teams[slot.teamId];
-      if (team?.isComputer) continue;
-
-      let controller = this.aiControllers.get(slot.teamId);
-      if (!controller) {
-        controller = new AiController(slot.teamId, this.lockedConfig.computerDifficulty);
-        this.aiControllers.set(slot.teamId, controller);
-      }
-
-      for (const entity of Object.values(this.sim.state.entities)) {
-        if (
-          isBuddy(entity) &&
-          entity.teamId === slot.teamId &&
-          entity.active &&
-          entity.state !== 'dead'
-        ) {
-          const actions = controller.think(entity, this.sim.state, this.level);
-          out.push({
-            frame: this.currentFrame,
-            playerId: slot.playerId,
-            unitId: entity.id,
-            actions,
-          });
-        }
-      }
-    }
-    return out;
   }
 
   private pruneInputBuffer() {
@@ -519,6 +482,7 @@ export class MatchRoom extends Room<MatchRoomState> {
     if (!slot) return;
     slot.permanentAi = true;
     slot.reconnectTimer = undefined;
+    this.sim.markPlayerDisconnected(playerId);
 
     const lobby = findLobbyRoom(this.lobbyRoomId);
     if (lobby) {

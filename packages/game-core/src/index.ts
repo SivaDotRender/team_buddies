@@ -33,3 +33,6 @@ export * from './MatchSimulation.js';
 
 // AI
 export * from './ai/AiController.js';
+export * from './ai/AiBrain.js';
+export * from './ai/types.js';
+export * from './ai/behaviours/index.js';

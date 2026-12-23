@@ -48,6 +48,7 @@ import {
   resetEntityIdCounter,
 } from './entities.js';
 import { AiController } from './ai/AiController.js';
+import { TEAM_MATE_PERSONALITY, OPPONENT_PERSONALITY } from './ai/types.js';
 
 const TICK_HZ = 60;
 const TICK_MS = 1000 / TICK_HZ;
@@ -66,6 +67,8 @@ export interface MatchSimulationOptions {
   level: LevelData;
   seed: number;
   humanPlayerIds?: PlayerId[];
+  /** Human players that are disconnected at match start; their teams become AI-driven. */
+  disconnectedPlayerIds?: PlayerId[];
 }
 
 interface TeamConfig {
@@ -83,12 +86,13 @@ export class MatchSimulation {
   private activeUnitByPlayer = new Map<PlayerId, EntityId>();
   private crateZoneTimers = new Map<string, number>();
   private aiControllers = new Map<TeamId, AiController>();
+  private disconnectedPlayerIds = new Set<PlayerId>();
   private elapsedMs = 0;
 
   readonly state: MatchState;
 
   constructor(options: MatchSimulationOptions) {
-    const { config, level, seed, humanPlayerIds = [] } = options;
+    const { config, level, seed, humanPlayerIds = [], disconnectedPlayerIds = [] } = options;
     // Reset the global entity ID counter so two simulations with the same
     // seed produce identical entity IDs.
     resetEntityIdCounter();
@@ -102,6 +106,10 @@ export class MatchSimulation {
     });
     if (!validation.valid) {
       throw new Error(`Invalid match config: ${validation.errors.join(', ')}`);
+    }
+
+    for (const id of disconnectedPlayerIds) {
+      this.disconnectedPlayerIds.add(id);
     }
 
     this.state = this.createInitialState(config, level, humanPlayerIds);
@@ -177,12 +185,9 @@ export class MatchSimulation {
         }
       }
 
-      if (isComputer) {
-        this.aiControllers.set(
-          teamId,
-          new AiController(teamId, config.computerDifficulty)
-        );
-      }
+      // AI controllers are created lazily in generateAiCommands so that the
+      // correct personality (opponent vs teammate) is picked once we know
+      // whether a human player is actively controlling the team.
     }
 
     for (const zone of level.crateZones) {
@@ -251,26 +256,112 @@ export class MatchSimulation {
 
   private generateAiCommands(): PlayerCommand[] {
     const out: PlayerCommand[] = [];
-    for (const [teamId, controller] of this.aiControllers) {
-      const team = this.state.teams[teamId];
-      if (!team || !team.active) continue;
 
-      const buddies = Object.values(this.state.entities).filter(
-        (e): e is BuddyEntity =>
-          isBuddy(e) && e.teamId === teamId && e.active && e.state !== 'dead'
-      );
+    for (const team of this.teams) {
+      const teamDisconnected =
+        team.playerId !== null && this.disconnectedPlayerIds.has(team.playerId);
+      const fullAiTeam = team.isComputer || teamDisconnected;
+      const activeUnitId = team.playerId
+        ? this.activeUnitByPlayer.get(team.playerId)
+        : undefined;
 
-      for (const buddy of buddies) {
-        const actions = controller.think(buddy, this.state, this.level);
+      const aiBuddyIds: EntityId[] = [];
+      for (const entity of Object.values(this.state.entities)) {
+        if (
+          !isBuddy(entity) ||
+          entity.teamId !== team.teamId ||
+          !entity.active ||
+          entity.state === 'dead'
+        ) {
+          continue;
+        }
+
+        if (fullAiTeam) {
+          aiBuddyIds.push(entity.id);
+        } else if (activeUnitId && entity.id !== activeUnitId) {
+          // AI teammates fill in for the human player's non-active buddies.
+          aiBuddyIds.push(entity.id);
+        }
+      }
+
+      if (aiBuddyIds.length === 0) continue;
+
+      const personality = fullAiTeam ? OPPONENT_PERSONALITY : TEAM_MATE_PERSONALITY;
+      const controller = this.getOrCreateAiController(team.teamId, personality);
+
+      const ctx = {
+        teamId: team.teamId,
+        isComputerTeam: fullAiTeam,
+        personality,
+        activeUnitId,
+        disconnected: teamDisconnected,
+      };
+
+      for (const unitId of aiBuddyIds) {
+        const buddy = this.state.entities[unitId] as BuddyEntity;
+        const actions = controller.think(buddy, this.state, this.level, ctx);
         out.push({
           frame: this.state.tick,
-          playerId: buddy.playerId ?? `ai_${teamId}`,
+          playerId: buddy.playerId ?? `ai_${team.teamId}`,
           unitId: buddy.id,
           actions,
         });
       }
     }
+
     return out;
+  }
+
+  private getOrCreateAiController(teamId: TeamId, personality: typeof OPPONENT_PERSONALITY): AiController {
+    let controller = this.aiControllers.get(teamId);
+    if (!controller) {
+      controller = new AiController(teamId, this.config.computerDifficulty, {
+        isComputerTeam: personality === OPPONENT_PERSONALITY,
+        personality,
+      });
+      this.aiControllers.set(teamId, controller);
+    }
+    return controller;
+  }
+
+  /**
+   * Mark a human player as disconnected so that all of their team buddies
+   * become AI-controlled until reconnection.
+   */
+  markPlayerDisconnected(playerId: PlayerId): void {
+    if (this.disconnectedPlayerIds.has(playerId)) return;
+    this.disconnectedPlayerIds.add(playerId);
+    const team = this.teams.find((t) => t.playerId === playerId);
+    if (team) {
+      // Reset controller so the team gets the opponent personality.
+      this.aiControllers.delete(team.teamId);
+    }
+  }
+
+  /**
+   * Restore human control for a reconnected player. The team's AI controller
+   * is recreated so non-active buddies return to teammate personality.
+   */
+  markPlayerReconnected(playerId: PlayerId): void {
+    if (!this.disconnectedPlayerIds.has(playerId)) return;
+    this.disconnectedPlayerIds.delete(playerId);
+    const team = this.teams.find((t) => t.playerId === playerId);
+    if (team) {
+      this.aiControllers.delete(team.teamId);
+    }
+  }
+
+  /**
+   * Replace the whole disconnected-player set. Useful when reconstructing
+   * state from a server snapshot.
+   */
+  setDisconnectedPlayerIds(playerIds: PlayerId[]): void {
+    this.disconnectedPlayerIds.clear();
+    for (const id of playerIds) {
+      this.disconnectedPlayerIds.add(id);
+    }
+    // Recreate controllers next tick so personalities match the new set.
+    this.aiControllers.clear();
   }
 
   private spawnCrates(events: MatchEvent[]): void {
@@ -622,7 +713,7 @@ export class MatchSimulation {
       } else if (isProjectile(entity)) {
         this.updateProjectile(entity, events);
       } else if (isCrate(entity)) {
-        this.updateCrate(entity);
+        this.updateCrate(entity, events);
       }
     }
   }
@@ -741,7 +832,7 @@ export class MatchSimulation {
     }
   }
 
-  private updateCrate(crate: CrateEntity): void {
+  private updateCrate(crate: CrateEntity, events: MatchEvent[]): void {
     const dt = TICK_MS / 1000;
 
     if (crate.state === 'falling') {
@@ -766,6 +857,12 @@ export class MatchSimulation {
             crate.padId = entity.id;
             crate.state = 'stacked';
             entity.stack.push(crate.id);
+            events.push({
+              type: 'crate_stacked',
+              tick: this.state.tick,
+              crateId: crate.id,
+              padId: entity.id,
+            });
             break;
           }
         }
@@ -842,7 +939,6 @@ export class MatchSimulation {
         .filter((e) => e.active)
         .sort((a, b) => a.id.localeCompare(b.id))
         .map((e) => ({
-          id: e.id,
           kind: e.kind,
           teamId: e.teamId,
           x: Math.round(e.position.x * 1000),
