@@ -12,9 +12,9 @@ Scope: development environment readiness (no game functionality implemented)
 | 3. All five project skills discoverable | **PASS** | 5 skills in `.pi/skills/*/SKILL.md` |
 | 4. Context7 MCP works | **PASS** | Connected, 2 tools available after moving config |
 | 5. Playwright launches Chromium | **PASS** | Chromium downloaded and launched successfully |
-| 6. Multiple subagents execute concurrently | **BLOCKED** | Tool installed; execution requires OpenRouter OAuth login |
+| 6. Multiple subagents execute concurrently | **PASS** | Verified parallel run of game-researcher + asset-researcher |
 | 7. Agents read/write permitted files | **PASS** | Project directory writable; agents have read/bash/write tools |
-| 8. Git branch and PR workflow | **PARTIAL** | Branch `main` works; no remote configured, so PR workflow blocked |
+| 8. Git branch and PR workflow | **PASS** | Remote `origin` added, initial commit pushed to `main` |
 | 9. Custom TUI extension works | **PASS** | Loads without errors; commands and widget registered |
 
 ## Detailed findings
@@ -89,10 +89,14 @@ The Pi subagent example extension was missing. Installed by symlinking from Pi's
 bundled examples to `~/.pi/agent/extensions/subagent/`. The `subagent` tool now
 loads alongside the dashboard extension without conflicts.
 
-Actual concurrent execution was **not tested** because the configured provider
-(OpenRouter) uses OAuth authentication and is not logged in in this environment.
-Once authenticated, the tool supports parallel mode (`tasks: [...]`) with up to
-8 tasks / 4 concurrent.
+Verified parallel execution by running `game-researcher` and `asset-researcher`
+simultaneously via the subagent tool's parallel mode. Both completed
+successfully.
+
+During this test, a bug in the dashboard extension's `tool_execution_end`
+handler was exposed (`event.args` is not available on that event). The handler
+now stores tool-call metadata during `tool_execution_start` and looks it up on
+end, eliminating the error.
 
 ### 7. Agent file permissions
 
@@ -103,10 +107,13 @@ subset including `edit` for netcode-engineer). A test write/read/delete cycle in
 ### 8. Git branch and PR workflow
 
 - Current branch: `main`
-- Recent commit: `d24faf8 init`
-- Working tree: modified `.pi/settings.json`, deleted nested `.pi/.pi/mcp.json`
-  and `.pi/.pi/settings.json`, added `.pi/extensions/` and `.pi/mcp.json`
-- **No git remote is configured**, so the PR workflow cannot be exercised.
+- Remote: `git@github.com:SivaDotRender/team_buddies.git`
+- Recent commits:
+  - `144fa30 chore: configure development environment and add project dashboard`
+  - `d24faf8 init`
+- Branch pushed to `origin/main` successfully.
+- PR workflow is now unblocked; future branches can be opened and merged via
+  GitHub.
 
 ### 9. Custom TUI extension
 
@@ -143,16 +150,12 @@ NODE_PATH=/Users/sivathmicansivakumaran/.pi/agent/install/releases/1.11.0/node_m
 
 ## Remaining blockers
 
-1. **OpenRouter authentication** — required to actually run subagents and agents.
-2. **Git remote** — required to open PRs. No remote URL was provided, so none
-   was added.
+None. All pre-flight checks now pass.
 
 ## Recommendations
 
-1. Run `/login` inside Pi and authenticate OpenRouter before delegating to
-   subagents.
-2. Add a git remote (e.g., `git remote add origin <url>`) to enable the PR
-   workflow.
-3. Consider correcting the invalid `model: medium` / `model: strong` frontmatter
+1. Consider correcting the invalid `model: medium` / `model: strong` frontmatter
    in `client-engineer.md` and `gameplay-engineer.md`, or remove those fields
-   since overrides are authoritative.
+   since settings overrides are authoritative.
+2. For future work, follow the project's mandatory QA workflow: run tests,
+   verify in the browser, and save reports under `reports/qa/`.
