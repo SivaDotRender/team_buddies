@@ -1,0 +1,257 @@
+:root {
+  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  color-scheme: light dark;
+  color: rgba(255, 255, 255, 0.9);
+  background-color: #1a1a2e;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  display: flex;
+  place-items: center;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+#app {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 2rem;
+  width: 100%;
+}
+
+h1,
+h2,
+h3 {
+  margin-top: 0;
+}
+
+button {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 0.6em 1.2em;
+  font-size: 1em;
+  font-weight: 500;
+  font-family: inherit;
+  background-color: #2d2d44;
+  color: inherit;
+  cursor: pointer;
+  transition: border-color 0.2s, background-color 0.2s;
+}
+
+button:hover:not(:disabled) {
+  background-color: #3a3a55;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button.tb-primary {
+  background-color: #4f46e5;
+}
+
+button.tb-primary:hover:not(:disabled) {
+  background-color: #4338ca;
+}
+
+input,
+select {
+  border-radius: 6px;
+  border: 1px solid #444;
+  padding: 0.5em;
+  background-color: #12121e;
+  color: inherit;
+  font-size: 1em;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-weight: 500;
+}
+
+.tb-menu,
+.tb-lobby,
+.tb-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.tb-card {
+  background-color: #16213e;
+  border: 1px solid #2d2d44;
+  border-radius: 12px;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.tb-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.tb-badge {
+  display: inline-block;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  background-color: #2d2d44;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.tb-host {
+  background-color: #f59e0b;
+  color: #1a1a2e;
+}
+
+.tb-config-grid {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.75rem 1rem;
+  align-items: center;
+}
+
+.tb-config-grid label {
+  margin: 0;
+}
+
+.tb-config-grid input,
+.tb-config-grid select {
+  width: 100%;
+}
+
+.tb-teams {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.75rem;
+}
+
+.tb-team {
+  background-color: #12121e;
+  border-radius: 8px;
+  padding: 0.75rem;
+}
+
+.tb-team-name {
+  font-weight: 600;
+  display: block;
+}
+
+.tb-team-members {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.tb-roster {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.tb-player-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background-color: #12121e;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+}
+
+.tb-ready-state {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.tb-ready-controls {
+  margin-top: 0.75rem;
+}
+
+.tb-ready-controls label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.tb-actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.tb-error {
+  color: #f87171;
+  min-height: 1.25em;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.tb-loading {
+  align-items: center;
+  text-align: center;
+}
+
+.tb-loading-info {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.5rem 1.5rem;
+  text-align: left;
+}
+
+.tb-loading-info dt {
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.tb-loading-info dd {
+  margin: 0;
+  text-transform: capitalize;
+}
+
+.tb-spinner {
+  width: 48px;
+  height: 48px;
+  border: 4px solid rgba(255, 255, 255, 0.1);
+  border-top-color: #4f46e5;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color: #213547;
+    background-color: #f5f5f5;
+  }
+
+  .tb-card,
+  .tb-team,
+  .tb-player-row {
+    background-color: #ffffff;
+  }
+
+  input,
+  select {
+    background-color: #ffffff;
+  }
+}

@@ -1,0 +1,42 @@
+import type { GameClient } from '../network/GameClient.js';
+import type { SessionState } from '@team-buddies/game-protocol';
+
+/**
+ * Match loading placeholder.
+ *
+ * Shown while the authoritative match is starting and the client is loading
+ * the selected world/map assets.
+ */
+export class LoadingScreen {
+  constructor(
+    private container: HTMLElement,
+    private client: GameClient,
+    private session: SessionState
+  ) {
+    this.render();
+  }
+
+  private render(): void {
+    const config = this.session.config;
+    this.container.innerHTML = `
+      <div class="tb-loading">
+        <h2>Loading Match</h2>
+        <div class="tb-spinner" aria-hidden="true"></div>
+        <dl class="tb-loading-info">
+          <dt>World</dt><dd>${config.worldId}</dd>
+          <dt>Map</dt><dd>${config.mapId}</dd>
+          <dt>Battle Type</dt><dd>${config.battleType}</dd>
+          <dt>Recipe Set</dt><dd>${config.recipeSetId}</dd>
+        </dl>
+        <p class="tb-loading-status">Waiting for the server to start the match…</p>
+        <button id="tb-loading-leave">Leave Session</button>
+      </div>
+    `;
+
+    this.container
+      .querySelector<HTMLButtonElement>('#tb-loading-leave')
+      ?.addEventListener('click', () => {
+        void this.client.leave();
+      });
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "@team-buddies/client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser client for menus, lobby, match rendering, and results.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json && vite build",
+    "test": "vitest run",
+    "lint": "eslint src",
+    "format": "prettier --write ."
+  },
+  "dependencies": {
+    "@colyseus/schema": "^3.0.76",
+    "@team-buddies/game-core": "workspace:*",
+    "@team-buddies/game-protocol": "workspace:*",
+    "colyseus.js": "^0.16.22",
+    "three": "^0.175.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.18",
+    "@types/three": "^0.175.0",
+    "happy-dom": "^17.4.8",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.2.4"
+  }
+}
