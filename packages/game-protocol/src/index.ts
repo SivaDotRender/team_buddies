@@ -123,7 +123,7 @@ export type SessionState = z.infer<typeof SessionStateSchema>;
 // ---------------------------------------------------------------------------
 
 export const PileShapes = [
-  'single',
+  'one',
   'two_side',
   'two_stack',
   'four_flat',
@@ -368,7 +368,7 @@ export type TeamState = z.infer<typeof TeamStateSchema>;
 
 export const EntitySnapshotSchema = z.object({
   id: z.string(),
-  kind: z.enum(['buddy', 'crate', 'projectile', 'vehicle', 'base', 'turret', 'powerup']),
+  kind: z.enum(['buddy', 'crate', 'projectile', 'vehicle', 'base', 'pad', 'turret', 'powerup']),
   teamId: TeamIdSchema.optional(),
   position: Vec3Schema,
   velocity: Vec3Schema,
@@ -392,6 +392,7 @@ export const MatchEventTypeSchema = z.enum([
   'crate_picked_up',
   'crate_dropped',
   'crate_spawned',
+  'crate_stacked',
   'recipe_built',
   'weapon_fired',
   'projectile_spawned',
