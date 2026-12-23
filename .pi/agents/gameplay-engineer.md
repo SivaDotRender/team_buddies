@@ -1,7 +1,7 @@
 ---
 name: gameplay-engineer
 description: Implements core game mechanics, physics, combat, crates, weapons, and AI integration.
-model: strong
+model: openrouter/moonshotai/kimi-k2.7-code
 ---
 
 # Gameplay Engineer

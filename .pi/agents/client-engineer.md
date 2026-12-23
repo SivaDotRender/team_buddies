@@ -1,7 +1,7 @@
 ---
 name: client-engineer
 description: Implements the game client, rendering, input, lobby UX, HUD, and match presentation.
-model: medium
+model: openrouter/moonshotai/kimi-k2.7-code
 ---
 
 # Client Engineer
