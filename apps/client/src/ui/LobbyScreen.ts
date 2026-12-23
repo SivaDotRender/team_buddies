@@ -34,30 +34,30 @@ export class LobbyScreen {
     const teams = this.session.teams ?? [];
 
     this.container.innerHTML = `
-      <div class="tb-lobby">
+      <div class="tb-lobby" data-testid="lobby-screen">
         <header class="tb-lobby-header">
-          <h2>Session ${this.session.code}</h2>
-          <span class="tb-badge" data-lifecycle="${this.session.lifecycle}">
+          <h2 data-testid="session-code">Session ${this.session.code}</h2>
+          <span class="tb-badge" data-testid="lifecycle-badge" data-lifecycle="${this.session.lifecycle}">
             ${formatLifecycle(this.session.lifecycle)}
           </span>
-          ${isHost ? '<span class="tb-badge tb-host">Host</span>' : ''}
+          ${isHost ? '<span class="tb-badge tb-host" data-testid="host-badge">Host</span>' : ''}
         </header>
 
-        <section class="tb-card">
+        <section class="tb-card" data-testid="config-panel">
           <h3>Configuration</h3>
           ${renderConfigForm(this.session.config, isHost, teams)}
         </section>
 
-        <section class="tb-card">
+        <section class="tb-card" data-testid="teams-panel">
           <h3>Teams</h3>
-          <div class="tb-teams">
+          <div class="tb-teams" data-testid="team-roster">
             ${teams.map((team) => renderTeam(team, this.session)).join('')}
           </div>
           <div class="tb-actions">
             ${teams
               .map(
                 (team) =>
-                  `<button class="tb-team-btn" data-team="${team.id}" ${
+                  `<button class="tb-team-btn" data-testid="join-team-button-${team.id}" data-team="${team.id}" ${
                     localPlayer?.teamId === team.id ? 'disabled' : ''
                   }>Join ${team.name}</button>`
               )
@@ -65,17 +65,17 @@ export class LobbyScreen {
           </div>
         </section>
 
-        <section class="tb-card">
+        <section class="tb-card" data-testid="roster-panel">
           <h3>Roster</h3>
-          <ul class="tb-roster">
-            ${this.session.players.map((p) => renderPlayerRow(p, this.session.readyPlayerIds, this.session.hostPlayerId)).join('')}
+          <ul class="tb-roster" data-testid="player-roster">
+            ${this.session.players.map((p) => renderPlayerRow(p, this.session.readyPlayerIds, this.session.hostPlayerId, this.client.playerId)).join('')}
           </ul>
           ${localPlayer ? renderReadyControls(localPlayer, this.session.readyPlayerIds) : ''}
         </section>
 
-        <section class="tb-actions">
-          ${isHost && canStart(this.session) ? '<button id="tb-start-btn" class="tb-primary">Start Match</button>' : ''}
-          <button id="tb-leave-btn">Leave Session</button>
+        <section class="tb-actions" data-testid="lobby-actions">
+          ${isHost && canStart(this.session) ? '<button id="tb-start-btn" data-testid="start-match-button" class="tb-primary">Start Match</button>' : ''}
+          <button id="tb-leave-btn" data-testid="leave-session-button">Leave Session</button>
         </section>
       </div>
     `;
@@ -160,38 +160,38 @@ function renderConfigForm(config: MatchConfig, isHost: boolean, teams: Team[]): 
   const recipeSets = ['park-area', 'all-flame-weapons', 'demo-set'];
 
   return `
-    <div class="tb-config-grid">
+    <div class="tb-config-grid" data-testid="config-form">
       <label>World</label>
-      <select id="tb-config-world" ${disabled}>
+      <select id="tb-config-world" data-testid="match-config-world" ${disabled}>
         ${worlds.map((w) => `<option value="${w}" ${config.worldId === w ? 'selected' : ''}>${capitalize(w)}</option>`).join('')}
       </select>
 
       <label>Map</label>
-      <select id="tb-config-map" ${disabled}>
+      <select id="tb-config-map" data-testid="match-config-map" ${disabled}>
         ${maps.map((m) => `<option value="${m}" ${config.mapId === m ? 'selected' : ''}>${capitalize(m)}</option>`).join('')}
       </select>
 
       <label>Battle Type</label>
-      <select id="tb-config-battle" ${disabled}>
+      <select id="tb-config-battle" data-testid="match-config-battle" ${disabled}>
         ${battleTypes.map((b) => `<option value="${b}" ${config.battleType === b ? 'selected' : ''}>${capitalize(b)}</option>`).join('')}
       </select>
 
       <label>Recipe Set</label>
-      <select id="tb-config-recipe" ${disabled}>
+      <select id="tb-config-recipe" data-testid="match-config-recipe" ${disabled}>
         ${recipeSets.map((r) => `<option value="${r}" ${config.recipeSetId === r ? 'selected' : ''}>${capitalize(r)}</option>`).join('')}
       </select>
 
       <label>Match Limit</label>
       <div class="tb-row">
-        <input id="tb-config-limit-value" type="number" min="1" value="${config.matchLimit.value}" ${disabled} />
-        <select id="tb-config-limit-kind" ${disabled}>
+        <input id="tb-config-limit-value" data-testid="match-config-limit-value" type="number" min="1" value="${config.matchLimit.value}" ${disabled} />
+        <select id="tb-config-limit-kind" data-testid="match-config-limit-kind" ${disabled}>
           <option value="time" ${config.matchLimit.kind === 'time' ? 'selected' : ''}>Seconds</option>
           <option value="score" ${config.matchLimit.kind === 'score' ? 'selected' : ''}>Points</option>
         </select>
       </div>
 
       <label>Computer Teams</label>
-      <input id="tb-config-computer-teams" type="number" min="0" max="${Math.max(0, 4 - teams.length)}" value="${config.computerTeams}" ${disabled} />
+      <input id="tb-config-computer-teams" data-testid="match-config-computer-teams" type="number" min="0" max="${Math.max(0, 4 - teams.length)}" value="${config.computerTeams}" ${disabled} />
     </div>
   `;
 }
@@ -199,9 +199,9 @@ function renderConfigForm(config: MatchConfig, isHost: boolean, teams: Team[]): 
 function renderTeam(team: Team, session: SessionState): string {
   const members = session.players.filter((p) => p.teamId === team.id);
   return `
-    <div class="tb-team" data-team-id="${team.id}">
+    <div class="tb-team" data-team-id="${team.id}" data-testid="team-row-${team.id}">
       <span class="tb-team-name" style="color:${team.color}">${team.name}</span>
-      <span class="tb-team-members">${members.map((m) => m.name).join(', ') || (team.isComputer ? 'Computer' : 'Empty')}</span>
+      <span class="tb-team-members" data-testid="team-members-${team.id}">${members.map((m) => m.name).join(', ') || (team.isComputer ? 'Computer' : 'Empty')}</span>
     </div>
   `;
 }
@@ -209,14 +209,16 @@ function renderTeam(team: Team, session: SessionState): string {
 function renderPlayerRow(
   player: SessionState['players'][number],
   readyIds: string[],
-  hostPlayerId: string
+  hostPlayerId: string,
+  localPlayerId: string | null
 ): string {
   const ready = readyIds.includes(player.id) ? '✓ Ready' : 'Not ready';
+  const isLocal = player.id === localPlayerId ? ' (You)' : '';
   return `
-    <li class="tb-player-row">
-      <span>${player.name}</span>
-      <span>${player.id === hostPlayerId ? 'Host' : ''}</span>
-      <span class="tb-ready-state">${ready}</span>
+    <li class="tb-player-row" data-testid="player-row-${player.id}">
+      <span data-testid="player-name-${player.id}">${player.name}${isLocal}</span>
+      <span data-testid="player-host-${player.id}">${player.id === hostPlayerId ? 'Host' : ''}</span>
+      <span class="tb-ready-state" data-testid="player-ready-${player.id}">${ready}</span>
     </li>
   `;
 }
@@ -227,9 +229,9 @@ function renderReadyControls(
 ): string {
   const ready = readyIds.includes(localPlayer.id);
   return `
-    <div class="tb-ready-controls">
+    <div class="tb-ready-controls" data-testid="ready-controls">
       <label>
-        <input id="tb-ready-check" type="checkbox" ${ready ? 'checked' : ''} />
+        <input id="tb-ready-check" data-testid="ready-checkbox" type="checkbox" ${ready ? 'checked' : ''} />
         Ready
       </label>
     </div>

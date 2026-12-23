@@ -19,17 +19,17 @@ export class LoadingScreen {
   private render(): void {
     const config = this.session.config;
     this.container.innerHTML = `
-      <div class="tb-loading">
+      <div class="tb-loading" data-testid="match-loading-screen">
         <h2>Loading Match</h2>
         <div class="tb-spinner" aria-hidden="true"></div>
-        <dl class="tb-loading-info">
-          <dt>World</dt><dd>${config.worldId}</dd>
-          <dt>Map</dt><dd>${config.mapId}</dd>
-          <dt>Battle Type</dt><dd>${config.battleType}</dd>
-          <dt>Recipe Set</dt><dd>${config.recipeSetId}</dd>
+        <dl class="tb-loading-info" data-testid="loading-config">
+          <dt>World</dt><dd data-testid="loading-world">${config.worldId}</dd>
+          <dt>Map</dt><dd data-testid="loading-map">${config.mapId}</dd>
+          <dt>Battle Type</dt><dd data-testid="loading-battle">${config.battleType}</dd>
+          <dt>Recipe Set</dt><dd data-testid="loading-recipe">${config.recipeSetId}</dd>
         </dl>
         <p class="tb-loading-status">Waiting for the server to start the match…</p>
-        <button id="tb-loading-leave">Leave Session</button>
+        <button id="tb-loading-leave" data-testid="loading-leave-button">Leave Session</button>
       </div>
     `;
 

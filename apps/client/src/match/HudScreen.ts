@@ -28,6 +28,7 @@ export class HudScreen {
   constructor(container: HTMLElement) {
     this.root = document.createElement('div');
     this.root.className = 'tb-hud';
+    this.root.dataset.testid = 'match-hud';
     this.root.innerHTML = `
       <div class="tb-hud-top">
         <div class="tb-hud-timer" data-testid="match-timer">00:00</div>
@@ -126,9 +127,9 @@ export class HudScreen {
     this.scores.innerHTML = teamOrder
       .map(
         (team) => `
-          <div class="tb-hud-team ${team.id === localTeamId ? 'tb-local-team' : ''}" data-team-id="${team.id}">
+          <div class="tb-hud-team ${team.id === localTeamId ? 'tb-local-team' : ''}" data-team-id="${team.id}" data-testid="hud-team-${team.id}">
             <span class="tb-hud-team-name">${this.teamColorName(team.id)}</span>
-            <span class="tb-hud-team-score">${team.score}</span>
+            <span class="tb-hud-team-score" data-testid="hud-team-score-${team.id}">${team.score}</span>
           </div>
         `
       )
