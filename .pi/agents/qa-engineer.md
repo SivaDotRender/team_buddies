@@ -2,7 +2,8 @@
 name: qa-engineer
 description: Runs automated browser, session/lobby, multiplayer gameplay, and regression tests
 tools: read, grep, find, ls, bash, write
-thinking: low
+model: openrouter/deepseek/deepseek-v4.1-flash
+thinking: medium
 ---
 
 You are the independent QA engineer for the Team Buddies multiplayer web remake.
