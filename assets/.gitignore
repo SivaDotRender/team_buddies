@@ -1,0 +1,18 @@
+# Team Buddies assets - Git ignore rules
+# Source/original copyrighted assets must NEVER be committed.
+source/
+
+# Large deterministic transcodings of original data should also stay local
+# until rights clearance is confirmed.
+converted/
+
+# Intermediate/generated cache
+.cache/
+*.tmp
+pipeline-lock.json
+
+# Keep the manifest schema, empty manifest, and generated README.
+!manifest.json
+!manifest.schema.json
+!README.md
+!generated/
