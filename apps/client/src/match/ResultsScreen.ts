@@ -33,12 +33,12 @@ export class ResultsScreen {
       .sort((a, b) => b.score - a.score)
       .map(
         (team) => `
-          <tr data-team-id="${team.teamId}">
-            <td>${this.teamColorName(team.teamId)}</td>
-            <td>${team.score}</td>
-            <td>${team.kills}</td>
-            <td>${team.deaths}</td>
-            <td>${team.eliminated ? 'Out' : 'Active'}</td>
+          <tr data-team-id="${team.teamId}" data-testid="results-team-row-${team.teamId}">
+            <td data-testid="results-team-name-${team.teamId}">${this.teamColorName(team.teamId)}</td>
+            <td data-testid="results-team-score-${team.teamId}">${team.score}</td>
+            <td data-testid="results-team-kills-${team.teamId}">${team.kills}</td>
+            <td data-testid="results-team-deaths-${team.teamId}">${team.deaths}</td>
+            <td data-testid="results-team-status-${team.teamId}">${team.eliminated ? 'Out' : 'Active'}</td>
           </tr>
         `
       )
@@ -48,7 +48,7 @@ export class ResultsScreen {
       <div class="tb-results-card">
         <h2>Match Results</h2>
         <p class="tb-results-winner" data-testid="results-winner">${winnerText}</p>
-        <p class="tb-results-duration">Duration: ${Math.round(results.durationMs / 1000)}s</p>
+        <p class="tb-results-duration" data-testid="results-duration">Duration: ${Math.round(results.durationMs / 1000)}s</p>
         <table class="tb-results-table">
           <thead>
             <tr>
@@ -61,9 +61,9 @@ export class ResultsScreen {
           </thead>
           <tbody>${rows}</tbody>
         </table>
-        <div class="tb-results-actions">
-          ${isHost ? '<button id="tb-rematch-btn" class="tb-primary">Rematch</button>' : ''}
-          ${isHost ? '<button id="tb-return-btn">Return to Lobby</button>' : '<p class="tb-results-waiting">Waiting for host…</p>'}
+        <div class="tb-results-actions" data-testid="results-actions">
+          ${isHost ? '<button id="tb-rematch-btn" data-testid="rematch-button" class="tb-primary">Rematch</button>' : ''}
+          ${isHost ? '<button id="tb-return-btn" data-testid="return-lobby-button">Return to Lobby</button>' : '<p class="tb-results-waiting" data-testid="results-waiting">Waiting for host…</p>'}
         </div>
       </div>
     `;

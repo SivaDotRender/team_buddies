@@ -35,6 +35,7 @@ export class MatchScreen {
   private hud: HudScreen;
   private input: InputSampler;
   private results: ResultsScreen | null = null;
+  private lastResults: import('@team-buddies/game-protocol').MatchResultsData | null = null;
   private chat: ChatEntry[] = [];
 
   private localUnitId: string | null = null;
@@ -55,6 +56,7 @@ export class MatchScreen {
 
     // Ensure the match container can receive keyboard focus.
     this.container.tabIndex = 0;
+    this.container.dataset.testid = 'match-screen';
     this.container.style.outline = 'none';
     this.container.style.maxWidth = '100vw';
     this.container.style.width = '100%';
@@ -125,17 +127,42 @@ export class MatchScreen {
       this.hud.showEvent('Disconnected from match');
     };
 
+    const sessionHandler = () => {
+      const session = this.client.session;
+      if (!session) return;
+      this.session = session;
+      this.updateResultsHostState();
+    };
+
     this.client.addEventListener('matchSnapshot', snapshotHandler);
     this.client.addEventListener('matchEvent', eventHandler);
     this.client.addEventListener('matchEnded', endedHandler);
     this.client.addEventListener('disconnected', disconnectedHandler);
+    this.client.addEventListener('session', sessionHandler);
 
     this.eventListeners.push(
       { type: 'matchSnapshot', handler: snapshotHandler },
       { type: 'matchEvent', handler: eventHandler },
       { type: 'matchEnded', handler: endedHandler },
-      { type: 'disconnected', handler: disconnectedHandler }
+      { type: 'disconnected', handler: disconnectedHandler },
+      { type: 'session', handler: sessionHandler }
     );
+  }
+
+  private updateResultsHostState(): void {
+    if (!this.results || !this.lastResults) return;
+    const isHost = this.client.playerId === this.session.hostPlayerId;
+    const actions = this.container.querySelector<HTMLElement>('[data-testid="results-actions"]');
+    if (!actions) return;
+
+    // If the local player has become host (e.g., original host disconnected
+    // mid-match), swap the waiting message for host controls.
+    const alreadyHasButtons = actions.querySelector('[data-testid="rematch-button"]') !== null;
+    if (isHost && !alreadyHasButtons) {
+      this.results.destroy();
+      this.results = null;
+      this.showResults(this.lastResults);
+    }
   }
 
   private scheduleFrame(): void {
@@ -258,6 +285,7 @@ export class MatchScreen {
 
   private showResults(results: import('@team-buddies/game-protocol').MatchResultsData): void {
     if (this.results) return;
+    this.lastResults = results;
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;

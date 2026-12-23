@@ -17,6 +17,42 @@ type MessagePayload<T extends C2SAction> = Omit<
   'seq' | 'type'
 >;
 
+const RECONNECT_STORAGE_KEY = 'tb:reconnect';
+
+interface ReconnectInfo {
+  code: string;
+  roomId: string;
+  token: string;
+  playerName?: string;
+}
+
+function readReconnectInfo(code: string): ReconnectInfo | null {
+  try {
+    const raw = sessionStorage.getItem(RECONNECT_STORAGE_KEY);
+    if (!raw) return null;
+    const info = JSON.parse(raw) as ReconnectInfo;
+    return info.code === code ? info : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeReconnectInfo(info: ReconnectInfo): void {
+  try {
+    sessionStorage.setItem(RECONNECT_STORAGE_KEY, JSON.stringify(info));
+  } catch {
+    // Ignore storage errors (e.g. private mode).
+  }
+}
+
+function clearReconnectInfo(): void {
+  try {
+    sessionStorage.removeItem(RECONNECT_STORAGE_KEY);
+  } catch {
+    // Ignore.
+  }
+}
+
 export type GameClientEventMap = {
   session: CustomEvent<SessionState>;
   matchStarting: CustomEvent<{ matchId: string; lockedConfig: unknown }>;
@@ -50,6 +86,7 @@ export class GameClient extends EventTarget {
   private _seq = 0;
   private _lastJoinCode: string | null = null;
   private _lastCreatedId: string | null = null;
+  private _reconnectToken: string | null = null;
 
   constructor(endpoint?: string) {
     super();
@@ -82,6 +119,10 @@ export class GameClient extends EventTarget {
 
   get lastCreatedId(): string | null {
     return this._lastCreatedId;
+  }
+
+  get reconnectToken(): string | null {
+    return this._reconnectToken;
   }
 
   private get httpUrl(): string {
@@ -136,17 +177,42 @@ export class GameClient extends EventTarget {
 
   /**
    * Join an existing lobby session by its invite code.
+   *
+   * If a reconnect token for this code has been persisted (for example after a
+   * page reload during a match), it is used to rejoin the Colyseus room
+   * directly, bypassing the HTTP reservation endpoint which rejects joins to
+   * in-progress sessions.
    */
-  async joinSession(code: string, playerName: string): Promise<void> {
+  async joinSession(
+    code: string,
+    playerName: string,
+    reconnectToken?: string
+  ): Promise<void> {
     this.connect();
 
     const normalized = code.trim().toUpperCase();
     this._lastJoinCode = normalized;
 
+    const stored = reconnectToken
+      ? { token: reconnectToken, roomId: '' }
+      : readReconnectInfo(normalized);
+    const token = reconnectToken ?? stored?.token;
+
+    // Reconnect path: we already know the room id and have a valid reconnect
+    // token, so join the Colyseus room directly.
+    if (stored?.roomId && token) {
+      const room = await this.client!.joinById<unknown>(stored.roomId, {
+        playerName,
+        reconnectToken: token,
+      });
+      this.attachRoom(room);
+      return;
+    }
+
     const res = await fetch(this.http(`/sessions/${normalized}/join`), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ playerName }),
+      body: JSON.stringify({ playerName, reconnectToken: token }),
     });
 
     if (!res.ok) {
@@ -157,19 +223,47 @@ export class GameClient extends EventTarget {
 
     const room = await this.client!.joinById<unknown>(roomId, {
       playerName,
+      reconnectToken: token,
     });
     this.attachRoom(room);
   }
 
   /**
-   * Join the authoritative MatchRoom for the active match.
+   * List publicly discoverable sessions from the HTTP endpoint.
    */
-  async joinMatchRoom(matchId: string): Promise<void> {
+  async listPublicSessions(): Promise<
+    Array<{ id: string; code: string | undefined; players: number; maxPlayers: number }>
+  > {
+    const res = await fetch(this.http('/sessions/public'));
+    if (!res.ok) {
+      throw new Error(`Failed to list public sessions: ${res.status} ${res.statusText}`);
+    }
+    const body = (await res.json()) as {
+      sessions: Array<{ id: string; code?: string; players: number; maxPlayers: number }>;
+    };
+    return body.sessions.map((s) => ({
+      id: s.id,
+      code: s.code,
+      players: s.players,
+      maxPlayers: s.maxPlayers,
+    }));
+  }
+
+  /**
+   * Join the authoritative MatchRoom for the active match.
+   *
+   * If already connected to the same match room this is a no-op, which avoids
+   * duplicate connections when the match screen is mounted after the lobby has
+   * already initiated the join (for example during a reconnect).
+   */
+  async joinMatchRoom(matchId: string, reconnectToken?: string): Promise<void> {
     this.connect();
     if (!this.client) return;
+    if (this.matchRoom && this.matchRoom.roomId === matchId) return;
 
     const room = await this.client.joinById<unknown>(matchId, {
       playerId: this._playerId,
+      reconnectToken,
     });
     this.attachMatchRoom(room);
   }
@@ -182,6 +276,7 @@ export class GameClient extends EventTarget {
     this.send('leave_session', {});
     await this.room.leave(consented);
     this.detachRoom();
+    clearReconnectInfo();
   }
 
   /**
@@ -287,6 +382,7 @@ export class GameClient extends EventTarget {
     this.room = null;
     this._session = null;
     this._playerId = null;
+    this._reconnectToken = null;
   }
 
   private attachMatchRoom(room: Room<unknown>): void {
@@ -320,6 +416,24 @@ export class GameClient extends EventTarget {
 
   private handleServerMessage(message: ServerToClient): void {
     if (!message || typeof message !== 'object' || !('type' in message)) {
+      return;
+    }
+
+    // Reconnect token is issued by both the lobby and the match room.  Keep
+    // the latest one so reconnect flows can hand it back to the server, and
+    // persist it against the session code so a page reload can recover it.
+    if ((message as unknown as { type: string }).type === 'reconnect_token') {
+      const rt = message as unknown as { playerId?: string; token?: string };
+      if (rt.token) {
+        this._reconnectToken = rt.token;
+        if (this._session && this.room) {
+          writeReconnectInfo({
+            code: this._session.code,
+            roomId: this.room.roomId,
+            token: rt.token,
+          });
+        }
+      }
       return;
     }
 
@@ -431,6 +545,16 @@ export class GameClient extends EventTarget {
 
   private handleMatchMessage(message: MatchServerToClient): void {
     if (!message || typeof message !== 'object' || !('type' in message)) {
+      return;
+    }
+
+    // The match room issues its own reconnect token on join; keep it so a
+    // later match-room reconnect can use it.
+    if ((message as unknown as { type: string }).type === 'reconnect_token') {
+      const rt = message as unknown as { playerId?: string; token?: string };
+      if (rt.token) {
+        this._reconnectToken = rt.token;
+      }
       return;
     }
 
