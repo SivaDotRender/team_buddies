@@ -1,0 +1,42 @@
+{
+  "subagents": {
+    "agentOverrides": {
+      "game-researcher": {
+        "model": "openrouter/deepseek/deepseek-v4.1-flash-1214",
+        "thinking": "low"
+      },
+      "asset-researcher": {
+        "model": "openrouter/deepseek/deepseek-v4.1-flash-1214",
+        "thinking": "low"
+      },
+      "gameplay-analyst": {
+        "model": "openrouter/deepseek/deepseek-v4.1-flash-1214",
+        "thinking": "low"
+      },
+      "ai-researcher": {
+        "model": "openrouter/deepseek/deepseek-v4.1-flash-1214",
+        "thinking": "medium"
+      },
+      "game-architect": {
+        "model": "openrouter/moonshotai/kimi-k2.7-code",
+        "thinking": "high"
+      },
+      "netcode-engineer": {
+        "model": "openrouter/moonshotai/kimi-k2.7-code",
+        "thinking": "medium"
+      },
+      "gameplay-engineer": {
+        "model": "openrouter/moonshotai/kimi-k2.7-code",
+        "thinking": "medium"
+      },
+      "client-engineer": {
+        "model": "openrouter/moonshotai/kimi-k2.7-code",
+        "thinking": "medium"
+      },
+      "qa-engineer": {
+        "model": "openrouter/deepseek/deepseek-v4.1-flash-1214",
+        "thinking": "low"
+      }
+    }
+  }
+}
