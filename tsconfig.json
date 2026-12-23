@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.base.json",
+  "files": [],
+  "references": [
+    { "path": "./packages/game-core" },
+    { "path": "./packages/game-protocol" },
+    { "path": "./packages/asset-pipeline" },
+    { "path": "./apps/server" },
+    { "path": "./apps/client" },
+    { "path": "./tests/e2e" }
+  ]
+}

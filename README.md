@@ -32,20 +32,72 @@ This is a multiplayer game, not a single-player remake with online play added la
 ├── packages/
 │   ├── game-core/       # simulation, worlds, crates, teams, match rules
 │   ├── game-protocol/   # session, lobby, and match contracts
-│   └── asset-pipeline/
+│   └── asset-pipeline/  # extraction, conversion, manifests
 ├── apps/
 │   ├── client/          # menus, session browser, lobby, match, results
 │   └── server/          # sessions, lobby lifecycle, authoritative matches
 ├── assets/
-│   ├── source/
-│   ├── converted/
-│   └── generated/
+│   ├── source/          # original copyrighted assets (local only, gitignored)
+│   ├── converted/       # deterministic transcodings (local only, gitignored)
+│   ├── generated/       # newly authored derivative assets
+│   ├── manifest.json
+│   └── manifest.schema.json
 └── tests/
     ├── simulation/
     ├── networking/
     ├── sessions/
     ├── gameplay/
-    └── e2e/
+    └── e2e/             # Playwright multi-client acceptance tests
+```
+
+## Development
+
+This repository uses [pnpm](https://pnpm.io/) workspaces and requires Node.js 20+.
+
+### Install dependencies
+
+```bash
+pnpm install
+```
+
+### Start development servers
+
+Starts the Colyseus server (`apps/server`) and the Vite client (`apps/client`) in parallel:
+
+```bash
+pnpm dev
+```
+
+- Client: http://localhost:5173
+- Server: http://localhost:2567
+- Colyseus monitor (dev): http://localhost:2567/colyseus
+
+### Build all packages and apps
+
+```bash
+pnpm build
+```
+
+### Run tests
+
+Run unit tests in every package/app:
+
+```bash
+pnpm test
+```
+
+Run the Playwright end-to-end suite (requires Playwright browsers to be installed):
+
+```bash
+pnpm exec playwright install
+pnpm test:e2e
+```
+
+### Lint and format
+
+```bash
+pnpm lint
+pnpm format
 ```
 
 ## First milestone

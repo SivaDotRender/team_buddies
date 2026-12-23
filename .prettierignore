@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist.node/
+*.tsbuildinfo
+pnpm-lock.yaml
+assets/source/
+assets/converted/
+reports/qa/
+coverage/

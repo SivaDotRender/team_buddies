@@ -1,0 +1,560 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://team-buddies-remake.local/assets/manifest.schema.json",
+  "title": "Team Buddies Asset Manifest Schema",
+  "description": "Schema for assets/manifest.json. Describes asset inventory, conversion provenance, runtime bindings, and verification state for the web remake. Do not populate with invented assets; this schema defines the contract only.",
+  "type": "object",
+  "required": ["version", "sourceSku", "assetFamilies"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "format": "uri",
+      "description": "URI of this schema."
+    },
+    "version": {
+      "type": "string",
+      "description": "Semantic version of the manifest schema and pipeline that produced it.",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[a-zA-Z0-9.-]+)?$"
+    },
+    "sourceSku": {
+      "type": "object",
+      "description": "Identifies the original disc/source data used as input. No copyrighted data is stored here, only hashes and identifiers.",
+      "required": ["region", "discId", "sha1"],
+      "properties": {
+        "region": {
+          "type": "string",
+          "enum": ["EU", "NA", "JP", "UNKNOWN"],
+          "description": "Release region of the source SKU."
+        },
+        "discId": {
+          "type": "string",
+          "description": "PlayStation serial / disc ID, e.g. SLES-03041 or SCUS-94584."
+        },
+        "sha1": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{40}$",
+          "description": "SHA-1 of the entire disc image or extracted root filesystem, depending on what the pipeline consumes."
+        },
+        "extractedBy": {
+          "type": "string",
+          "description": "Name and version of the extraction tool, e.g. 'noesis 4.x' or 'custom-extractor 0.1.0'."
+        },
+        "extractedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO-8601 timestamp of extraction."
+        }
+      },
+      "additionalProperties": false
+    },
+    "assetFamilies": {
+      "type": "array",
+      "description": "Lists the asset families present in this manifest. Each family must have a matching top-level array below.",
+      "items": {
+        "type": "string",
+        "enum": ["models", "textures", "materials", "animations", "audio", "levels", "ui"]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "models": {
+      "type": "array",
+      "description": "3D models and geometry ready for Three.js / Rapier.",
+      "items": { "$ref": "#/definitions/model" }
+    },
+    "textures": {
+      "type": "array",
+      "description": "Textures and image data.",
+      "items": { "$ref": "#/definitions/texture" }
+    },
+    "materials": {
+      "type": "array",
+      "description": "Material descriptions used by models.",
+      "items": { "$ref": "#/definitions/material" }
+    },
+    "animations": {
+      "type": "array",
+      "description": "Animation clips and skeleton bindings.",
+      "items": { "$ref": "#/definitions/animation" }
+    },
+    "audio": {
+      "type": "array",
+      "description": "Sound effects, voice lines, and music.",
+      "items": { "$ref": "#/definitions/audio" }
+    },
+    "levels": {
+      "type": "array",
+      "description": "World/map definitions and gameplay metadata.",
+      "items": { "$ref": "#/definitions/level" }
+    },
+    "ui": {
+      "type": "array",
+      "description": "UI atlases, fonts, and menu assets.",
+      "items": { "$ref": "#/definitions/ui" }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "commonAsset": {
+      "type": "object",
+      "required": ["id", "kind", "sourcePath", "sourceFormat", "convertedPath", "provenance", "verified"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "Stable, URL-safe identifier used by code to reference this asset."
+        },
+        "kind": {
+          "type": "string",
+          "description": "Asset-family discriminator."
+        },
+        "sourcePath": {
+          "type": "string",
+          "description": "Path inside assets/source/ to the original file, or 'N/A - authored' for generated assets."
+        },
+        "sourceFormat": {
+          "type": "string",
+          "enum": ["unknown", "bind", "buddies.dat", "lod", "pad0", "tim", "spu-adpcm", "xa-adpcm", "str", "mix"],
+          "description": "Original PlayStation / Team Buddies source format for this asset."
+        },
+        "convertedPath": {
+          "type": "string",
+          "description": "Path inside assets/converted/ or assets/generated/ to the runtime-ready asset."
+        },
+        "tags": {
+          "type": "array",
+          "description": "Arbitrary searchable tags, e.g. world id, asset type, team colour.",
+          "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+          "uniqueItems": true
+        },
+        "provenance": {
+          "type": "object",
+          "required": ["source", "confidence"],
+          "properties": {
+            "source": {
+              "type": "string",
+              "enum": ["original", "remake", "mixed"],
+              "description": "Whether this asset is a direct conversion of original data, newly authored, or a mix."
+            },
+            "confidence": {
+              "type": "string",
+              "enum": ["high", "medium", "low"],
+              "description": "Confidence that the source format interpretation is correct."
+            },
+            "notes": {
+              "type": "string",
+              "description": "Extra provenance or rights notes."
+            }
+          },
+          "additionalProperties": false
+        },
+        "verified": {
+          "type": "boolean",
+          "description": "True once automated and/or visual QA has passed."
+        },
+        "verification": {
+          "type": "object",
+          "description": "Evidence of the last verification run.",
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": ["unit-test", "screenshot-diff", "manual-qa", "abx-listen", "none"]
+            },
+            "testName": { "type": "string" },
+            "referencePath": { "type": "string" },
+            "convertedHash": { "type": "string" },
+            "verifiedAt": { "type": "string", "format": "date-time" }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "bounds3": {
+      "type": "object",
+      "required": ["min", "max"],
+      "properties": {
+        "min": { "$ref": "#/definitions/vec3" },
+        "max": { "$ref": "#/definitions/vec3" }
+      },
+      "additionalProperties": false
+    },
+    "vec3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "type": "number" }
+    },
+    "transform": {
+      "type": "object",
+      "properties": {
+        "position": { "$ref": "#/definitions/vec3" },
+        "rotation": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": { "type": "number" },
+          "description": "Quaternion [x, y, z, w]."
+        },
+        "scale": { "$ref": "#/definitions/vec3" }
+      },
+      "additionalProperties": false
+    },
+    "model": {
+      "allOf": [{ "$ref": "#/definitions/commonAsset" }],
+      "type": "object",
+      "required": ["skeletonId", "materialIds", "defaultAnimation", "bounds", "unitScale"],
+      "properties": {
+        "kind": { "const": "model" },
+        "skeletonId": {
+          "type": "string",
+          "description": "Identifier of the skeleton/rig this mesh uses, or 'none' for rigid objects."
+        },
+        "materialIds": {
+          "type": "array",
+          "description": "Ordered list of material identifiers used by this model.",
+          "items": { "type": "string" },
+          "minItems": 1
+        },
+        "defaultAnimation": {
+          "type": "string",
+          "description": "Animation to play when no other state is active, or 'none'."
+        },
+        "bounds": { "$ref": "#/definitions/bounds3" },
+        "unitScale": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Multiplier applied to source coordinates so 1 unit = 1 world metre in the remake."
+        },
+        "collisionMeshId": {
+          "type": "string",
+          "description": "Identifier of the collision mesh/proxy used by Rapier."
+        },
+        "lodIds": {
+          "type": "array",
+          "description": "Optional ordered LOD variants, from highest to lowest detail.",
+          "items": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "texture": {
+      "allOf": [{ "$ref": "#/definitions/commonAsset" }],
+      "type": "object",
+      "required": ["format"],
+      "properties": {
+        "kind": { "const": "texture" },
+        "compressedPath": {
+          "type": "string",
+          "description": "Optional GPU-compressed variant, e.g. KTX2."
+        },
+        "format": {
+          "type": "object",
+          "required": ["width", "height", "channels", "colorSpace"],
+          "properties": {
+            "width": { "type": "integer", "minimum": 1 },
+            "height": { "type": "integer", "minimum": 1 },
+            "channels": { "type": "string", "enum": ["r", "rg", "rgb", "rgba"] },
+            "colorSpace": { "type": "string", "enum": ["srgb", "linear", "hdr"] }
+          },
+          "additionalProperties": false
+        },
+        "teamTintRegions": {
+          "type": "array",
+          "description": "UV rectangles that should be recoloured per team at runtime.",
+          "items": {
+            "type": "object",
+            "required": ["name", "uvRange"],
+            "properties": {
+              "name": { "type": "string" },
+              "uvRange": {
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4,
+                "items": { "type": "number", "minimum": 0, "maximum": 1 },
+                "description": "[uMin, vMin, uMax, vMax]."
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "material": {
+      "allOf": [{ "$ref": "#/definitions/commonAsset" }],
+      "type": "object",
+      "required": ["baseColorTextureId", "alphaMode", "doubleSided", "pbr"],
+      "properties": {
+        "kind": { "const": "material" },
+        "baseColorTextureId": { "type": "string" },
+        "normalTextureId": { "type": "string" },
+        "emissiveTextureId": { "type": "string" },
+        "metallicRoughnessTextureId": { "type": "string" },
+        "alphaMode": {
+          "type": "string",
+          "enum": ["opaque", "mask", "blend"],
+          "description": "Alpha rendering mode."
+        },
+        "alphaCutoff": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Threshold when alphaMode is 'mask'."
+        },
+        "doubleSided": { "type": "boolean" },
+        "pbr": {
+          "type": "object",
+          "properties": {
+            "roughness": { "type": "number", "minimum": 0, "maximum": 1 },
+            "metallic": { "type": "number", "minimum": 0, "maximum": 1 }
+          },
+          "additionalProperties": false
+        },
+        "teamTint": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "textureChannel": { "type": "string" },
+            "maskTextureId": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        "originalTimMode": {
+          "type": "string",
+          "description": "Original PlayStation TIM mode, for debugging and fidelity checks."
+        },
+        "blendMode": {
+          "type": "string",
+          "enum": ["opaque", "additive", "50%", "25%", "subtract"],
+          "description": "Approximated PlayStation semi-transparency mode."
+        }
+      },
+      "additionalProperties": false
+    },
+    "animation": {
+      "allOf": [{ "$ref": "#/definitions/commonAsset" }],
+      "type": "object",
+      "required": ["skeletonId", "duration", "loop"],
+      "properties": {
+        "kind": { "const": "animation" },
+        "skeletonId": { "type": "string" },
+        "duration": { "type": "number", "minimum": 0 },
+        "loop": { "type": "boolean" },
+        "events": {
+          "type": "array",
+          "description": "Gameplay events keyed to animation time.",
+          "items": {
+            "type": "object",
+            "required": ["time", "name"],
+            "properties": {
+              "time": { "type": "number", "minimum": 0 },
+              "name": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "audio": {
+      "allOf": [{ "$ref": "#/definitions/commonAsset" }],
+      "type": "object",
+      "required": ["format", "loop", "category"],
+      "properties": {
+        "kind": { "const": "audio" },
+        "format": {
+          "type": "object",
+          "required": ["sampleRate", "channels", "duration"],
+          "properties": {
+            "sampleRate": { "type": "integer", "minimum": 1 },
+            "channels": { "type": "integer", "minimum": 1, "maximum": 2 },
+            "duration": { "type": "number", "minimum": 0 }
+          },
+          "additionalProperties": false
+        },
+        "loop": { "type": "boolean" },
+        "loopRange": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "number", "minimum": 0 },
+          "description": "[startSeconds, endSeconds]."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["sfx", "voice", "music", "ambient", "ui"]
+        },
+        "attenuation": {
+          "type": "object",
+          "description": "3D positional audio falloff settings.",
+          "properties": {
+            "minDistance": { "type": "number", "minimum": 0 },
+            "maxDistance": { "type": "number", "minimum": 0 },
+            "rolloff": { "type": "string", "enum": ["linear", "inverse", "exponential"] }
+          },
+          "additionalProperties": false
+        },
+        "teamVariantIds": {
+          "type": "array",
+          "description": "Alternative audio asset ids for per-team voices.",
+          "items": { "type": "string" }
+        },
+        "sku": {
+          "type": "string",
+          "enum": ["EU", "NA", "JP", "ANY"],
+          "description": "Which regional SKU this asset belongs to."
+        }
+      },
+      "additionalProperties": false
+    },
+    "level": {
+      "allOf": [{ "$ref": "#/definitions/commonAsset" }],
+      "type": "object",
+      "required": ["worldId", "gameMode", "bounds", "teams", "crateDropZones"],
+      "properties": {
+        "kind": { "const": "level" },
+        "scenePath": {
+          "type": "string",
+          "description": "Path to the visual scene glTF for this level."
+        },
+        "collisionMeshId": { "type": "string" },
+        "worldId": { "type": "string" },
+        "gameMode": {
+          "type": "string",
+          "enum": ["deathmatch", "domination", "capture", "bomball", "story", "custom"]
+        },
+        "bounds": { "$ref": "#/definitions/bounds3" },
+        "teams": {
+          "type": "object",
+          "required": ["maxTeams", "spawnPoints", "baseZones"],
+          "properties": {
+            "maxTeams": { "type": "integer", "minimum": 2, "maximum": 4 },
+            "spawnPoints": {
+              "type": "array",
+              "items": { "$ref": "#/definitions/spawnPoint" }
+            },
+            "baseZones": {
+              "type": "array",
+              "items": { "$ref": "#/definitions/baseZone" }
+            }
+          },
+          "additionalProperties": false
+        },
+        "crateDropZones": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/dropZone" }
+        },
+        "dominationPoints": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/dominationPoint" }
+        },
+        "animalPens": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/animalPen" }
+        },
+        "bomballGoals": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/bomballGoal" }
+        },
+        "supportedPlayerCounts": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1 },
+          "description": "Observer reference; actual player limits are authoritative on the server."
+        }
+      },
+      "additionalProperties": false
+    },
+    "ui": {
+      "allOf": [{ "$ref": "#/definitions/commonAsset" }],
+      "type": "object",
+      "required": ["atlasPath"],
+      "properties": {
+        "kind": { "const": "ui" },
+        "atlasPath": {
+          "type": "string",
+          "description": "Path to the spritesheet atlas JSON (e.g. BMFont or custom Three.js atlas)."
+        },
+        "uiCategory": {
+          "type": "string",
+          "enum": ["hud", "menu", "loading", "font", "cursor"]
+        },
+        "pixelDensity": {
+          "type": "number",
+          "minimum": 1,
+          "description": "Original pixel density hint for upscaling."
+        }
+      },
+      "additionalProperties": false
+    },
+    "spawnPoint": {
+      "type": "object",
+      "required": ["teamIndex", "transform"],
+      "properties": {
+        "teamIndex": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "transform": { "$ref": "#/definitions/transform" },
+        "buddyClass": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "baseZone": {
+      "type": "object",
+      "required": ["teamIndex", "transform", "bounds"],
+      "properties": {
+        "teamIndex": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "transform": { "$ref": "#/definitions/transform" },
+        "bounds": { "$ref": "#/definitions/bounds3" },
+        "stackingPadTransform": { "$ref": "#/definitions/transform" },
+        "modelId": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "dropZone": {
+      "type": "object",
+      "required": ["transform", "bounds", "crateTypes"],
+      "properties": {
+        "transform": { "$ref": "#/definitions/transform" },
+        "bounds": { "$ref": "#/definitions/bounds3" },
+        "crateTypes": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "dropRate": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Arbitrary drop-rate weight (authoritative rules live in game-core)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "dominationPoint": {
+      "type": "object",
+      "required": ["transform", "radius"],
+      "properties": {
+        "transform": { "$ref": "#/definitions/transform" },
+        "radius": { "type": "number", "minimum": 0 },
+        "modelId": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "animalPen": {
+      "type": "object",
+      "required": ["teamIndex", "transform", "bounds"],
+      "properties": {
+        "teamIndex": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "transform": { "$ref": "#/definitions/transform" },
+        "bounds": { "$ref": "#/definitions/bounds3" }
+      },
+      "additionalProperties": false
+    },
+    "bomballGoal": {
+      "type": "object",
+      "required": ["teamIndex", "transform", "bounds"],
+      "properties": {
+        "teamIndex": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "transform": { "$ref": "#/definitions/transform" },
+        "bounds": { "$ref": "#/definitions/bounds3" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

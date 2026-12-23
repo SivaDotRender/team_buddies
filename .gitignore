@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+dist.node/
+*.tsbuildinfo
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Coverage / reports
+coverage/
+reports/qa/*
+!reports/qa/.gitkeep
+
+# Assets pipeline outputs (large binaries; keep manifest/schema)
+assets/source/
+assets/converted/
+assets/.cache/
+assets/*.tmp
+assets/pipeline-lock.json
+
+# Editor directories
+.idea/
+.vscode/
+*.swp
+*.swo

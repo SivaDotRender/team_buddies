@@ -1,0 +1,19 @@
+{
+  "$schema": "./manifest.schema.json",
+  "version": "0.1.0",
+  "sourceSku": {
+    "region": "UNKNOWN",
+    "discId": "UNKNOWN",
+    "sha1": "0000000000000000000000000000000000000000",
+    "extractedBy": "not-yet-extracted",
+    "extractedAt": "1970-01-01T00:00:00Z"
+  },
+  "assetFamilies": [],
+  "models": [],
+  "textures": [],
+  "materials": [],
+  "animations": [],
+  "audio": [],
+  "levels": [],
+  "ui": []
+}
