@@ -322,4 +322,57 @@ The following remain open and are tracked in [`open-questions.md`](./open-questi
 
 ---
 
+## 7. Client match rendering and input
+
+### 7.1 Third-person over-the-shoulder camera
+
+**Decision**: The local player's active buddy is followed by a third-person camera positioned behind and above the unit.
+
+**Rationale**: The original PlayStation game used split-screen top-down views. A single full-screen client needs a more readable action view without losing awareness of the arena. A third-person camera keeps the player's buddy visible while showing nearby crates, buddies, and bases.
+
+**Label**: **Remake decision**.
+
+### 7.2 Keyboard/mouse control scheme
+
+**Decision**: For the vertical slice the default controls are:
+
+- `WASD` / arrow keys: move.
+- Mouse pointer: aim (world-space target approximated from screen position).
+- Left mouse button or `F`: fire.
+- `F` or right mouse button: interact (pick up / drop / throw crate).
+- `Space`: jump.
+- `Shift`: break / use (drop carried crate or clear pad stack).
+- `Q`: switch active buddy.
+- `B` + number key (1–6): request a build shape for the current pad pile.
+
+**Rationale**: Combines original controller feel with PC shooter conventions. `F` doubles as fire and interact for keyboard-only play; LMB is provided for mouse-driven shooting.
+
+**Label**: **Remake decision**.
+
+### 7.3 Placeholder geometry for the slice map
+
+**Decision**: While the asset pipeline is incomplete, `park/battle-hill` is rendered with hand-authored Three.js primitives: a ground plane, four cylindrical base platforms, coloured crate boxes, and capsule/buddy bodies.
+
+**Rationale**: Unblocks match rendering and multiplayer flow without depending on converted original assets. All placeholder colours are derived from the team colours defined in `packages/game-core`.
+
+**Label**: **Remake decision**.
+
+### 7.4 Prediction, interpolation, and reconciliation
+
+**Decision**: The client predicts movement and weapon cooldowns only for the local controlled buddy. Remote entities (other players, AI buddies, crates, projectiles) are interpolated between the last two server snapshots. If the predicted local pose diverges from the server by more than a threshold, the client snaps to the server pose and replays unprocessed inputs.
+
+**Rationale**: Gives responsive local control while keeping the server authoritative and bandwidth low. Full client physics is deferred until determinism can be validated.
+
+**Label**: **Remake decision**.
+
+### 7.5 DOM-based HUD
+
+**Decision**: Heads-up display elements (health, cooldown, team scores, timer, chat, event log, and minimap/radar stub) are rendered with plain DOM/CSS overlaid on the Three.js canvas.
+
+**Rationale**: Faster iteration and accessibility; no need for canvas text rendering in the vertical slice. Revisit a canvas/WebGL HUD later if performance or visual fidelity require it.
+
+**Label**: **Remake decision**.
+
+---
+
 *This document should be updated whenever an approved decision changes or a new decision is made.*

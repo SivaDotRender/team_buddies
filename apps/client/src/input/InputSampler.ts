@@ -1,4 +1,4 @@
-import type { PlayerInput } from '@team-buddies/game-protocol';
+import type { PlayerInput, PileShape } from '@team-buddies/game-protocol';
 
 export interface InputSamplerOptions {
   /**
@@ -7,6 +7,15 @@ export interface InputSamplerOptions {
   target?: HTMLElement | Window;
 }
 
+const PILE_SHAPE_KEYS: Record<string, PileShape | undefined> = {
+  Digit1: 'one',
+  Digit2: 'two_side',
+  Digit3: 'two_stack',
+  Digit4: 'four_flat',
+  Digit5: 'four_wall',
+  Digit6: 'eight_cube',
+};
+
 /**
  * Samples keyboard and mouse events and produces a protocol-shaped
  * `PlayerInput` packet each time `sample()` is called.
@@ -14,6 +23,19 @@ export interface InputSamplerOptions {
  * This class intentionally does not own the game loop.  The renderer or
  * network layer calls `sample(frame, unitId)` when it needs the latest input
  * packet.
+ *
+ * Remake input mapping:
+ * - WASD / arrows: move
+ * - Mouse: aim (screen-space pointer used as a world target approximation)
+ * - Left mouse button (LMB) or `F`: fire
+ * - Right mouse button (RMB) or `F`: interact (pick up / drop / throw)
+ * - `Space`: jump
+ * - `Shift`: break / use (drop carried crate or clear pad stack)
+ * - `Q`: switch active buddy
+ * - `B` + number key (1-6): request a build shape for the current pad pile
+ *
+ * `F` doubles as interact because some players prefer keyboard-only control;
+ * LMB is provided for mouse-driven shooting.
  */
 export class InputSampler {
   private keys = new Set<string>();
@@ -22,6 +44,7 @@ export class InputSampler {
   private handlers: Array<() => void> = [];
   private firePressed = false;
   private interactPressed = false;
+  private pendingBuildShape: PileShape | undefined = undefined;
 
   constructor(options: InputSamplerOptions = {}) {
     this.target = options.target ?? window;
@@ -34,9 +57,27 @@ export class InputSampler {
   }
 
   /**
+   * Returns true while the given keyboard button is held.
+   */
+  isPressed(code: string): boolean {
+    return this.keys.has(code);
+  }
+
+  /**
+   * Returns the current aim coordinates in screen space.
+   */
+  getAim(): { x: number; y: number } {
+    return { ...this.mouse };
+  }
+
+  /**
    * Returns the current input packet for the given simulation frame.
+   * The `buildShape` action is consumed after being read once.
    */
   sample(frame: number, unitId: string): PlayerInput {
+    const buildShape = this.pendingBuildShape;
+    this.pendingBuildShape = undefined;
+
     return {
       frame,
       unitId,
@@ -51,8 +92,9 @@ export class InputSampler {
         fire: this.firePressed,
         jump: this.keys.has('Space'),
         interact: this.interactPressed,
-        breakUse: this.keys.has('KeyQ'),
-        switchBuddy: this.keys.has('KeyE'),
+        breakUse: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'),
+        switchBuddy: this.keys.has('KeyQ'),
+        buildShape,
       },
     };
   }
@@ -95,10 +137,27 @@ export class InputSampler {
 
   private onKeyDown(e: KeyboardEvent): void {
     this.keys.add(e.code);
+
+    // `B` enters build mode; a subsequent number (1-6) selects the shape.
+    const shape = PILE_SHAPE_KEYS[e.code];
+    if (shape && this.keys.has('KeyB')) {
+      this.pendingBuildShape = shape;
+    }
+
+    // `F` acts as a keyboard interact / keyboard fire fallback.
+    if (e.code === 'KeyF') {
+      this.firePressed = true;
+      this.interactPressed = true;
+    }
   }
 
   private onKeyUp(e: KeyboardEvent): void {
     this.keys.delete(e.code);
+
+    if (e.code === 'KeyF') {
+      this.firePressed = false;
+      this.interactPressed = false;
+    }
   }
 
   private onMouseMove(e: MouseEvent): void {

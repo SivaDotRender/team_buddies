@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { SessionState, ServerToClient } from '@team-buddies/game-protocol';
+import type { SessionState, MatchSnapshot, MatchEventMsg, MatchEnded } from '@team-buddies/game-protocol';
 import { GameClient } from './GameClient.js';
 
 const mockSession = (overrides?: Partial<SessionState>): SessionState => ({
@@ -88,8 +88,8 @@ class FakeRoom {
     this.handlers['__leave__'] = [cb as (...args: unknown[]) => void];
   }
 
-  triggerMessage(message: ServerToClient): void {
-    (this.handlers['*'] ?? []).forEach((cb) => cb(message.type, message));
+  triggerMessage(message: unknown): void {
+    (this.handlers['*'] ?? []).forEach((cb) => cb((message as { type: string }).type, message));
   }
 
   triggerError(code: number, message?: string): void {
@@ -138,6 +138,27 @@ vi.mock('colyseus.js', () => {
   };
 });
 
+function makeSnapshot(): MatchSnapshot {
+  return {
+    type: 'match_snapshot',
+    tick: 1,
+    elapsedMs: 16,
+    teams: {
+      '0': { id: 0, score: 0, kills: 0, deaths: 0, eliminated: false },
+    },
+    entities: [
+      {
+        id: 'buddy-1',
+        kind: 'buddy',
+        teamId: 0,
+        position: { x: 0, y: 0, z: 0 },
+        velocity: { x: 0, y: 0, z: 0 },
+        health: 100,
+      },
+    ],
+  };
+}
+
 describe('GameClient', () => {
   let client: GameClient;
 
@@ -154,6 +175,7 @@ describe('GameClient', () => {
     const defaultClient = new GameClient();
     expect(defaultClient.endpoint).toBe('ws://localhost:2567');
     expect(defaultClient.connected).toBe(false);
+    expect(defaultClient.matchConnected).toBe(false);
     expect(defaultClient.session).toBeNull();
     expect(defaultClient.playerId).toBeNull();
   });
@@ -253,9 +275,23 @@ describe('GameClient', () => {
     expect(types).toEqual(['assign_team', 'set_ready', 'start_match', 'chat']);
   });
 
-  it('sends player_input', async () => {
-    globalThis.fetch = mockFetch() as typeof fetch;
+  it('joins and leaves the match room', async () => {
+    globalThis.fetch = mockFetch('session-123', 'ABCDE') as typeof fetch;
     await client.createSession('Alice');
+    await client.joinMatchRoom('match-1');
+    expect(client.matchConnected).toBe(true);
+
+    const matchRoom = FakeRoom.current();
+    await client.leaveMatchRoom();
+    expect(matchRoom.leave).toHaveBeenCalled();
+    expect(client.matchConnected).toBe(false);
+  });
+
+  it('sends player_input through the match room', async () => {
+    globalThis.fetch = mockFetch('session-123', 'ABCDE') as typeof fetch;
+    await client.createSession('Alice');
+    await client.joinMatchRoom('match-1');
+
     client.sendInput({
       frame: 7,
       unitId: 'buddy-1',
@@ -273,7 +309,8 @@ describe('GameClient', () => {
       },
     });
 
-    const msg = FakeRoom.current().sent.find(
+    const room = FakeRoom.current();
+    const msg = room.sent.find(
       (s) => (s.payload as { type: string }).type === 'player_input'
     );
     expect(msg).toBeDefined();
@@ -284,6 +321,43 @@ describe('GameClient', () => {
     };
     expect(input.frame).toBe(7);
     expect(input.actions.moveX).toBe(0.5);
+  });
+
+  it('dispatches match snapshots, events and match end from the match room', async () => {
+    globalThis.fetch = mockFetch('session-123', 'ABCDE') as typeof fetch;
+    await client.createSession('Alice');
+    await client.joinMatchRoom('match-1');
+
+    const snapshotListener = vi.fn();
+    const eventListener = vi.fn();
+    const endedListener = vi.fn();
+    client.addEventListener('matchSnapshot', snapshotListener);
+    client.addEventListener('matchEvent', eventListener);
+    client.addEventListener('matchEnded', endedListener);
+
+    FakeRoom.current().triggerMessage(makeSnapshot());
+    const event: MatchEventMsg = {
+      type: 'match_event',
+      event: { tick: 1, type: 'entity_spawned', payload: { entityId: 'crate-1', kind: 'crate' } },
+    };
+    FakeRoom.current().triggerMessage(event);
+    const ended: MatchEnded = {
+      type: 'match_ended',
+      reason: 'victory',
+      results: {
+        winningTeamId: 0,
+        teamResults: [
+          { teamId: 0, score: 1, kills: 1, deaths: 0, eliminated: false },
+        ],
+        durationMs: 1000,
+        reason: 'elimination',
+      },
+    };
+    FakeRoom.current().triggerMessage(ended);
+
+    expect(snapshotListener).toHaveBeenCalledTimes(1);
+    expect(eventListener).toHaveBeenCalledTimes(1);
+    expect(endedListener).toHaveBeenCalledTimes(1);
   });
 
   it('dispatches error events when the room reports an error', async () => {

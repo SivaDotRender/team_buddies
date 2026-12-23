@@ -6,6 +6,10 @@ import type {
   SessionState,
   PlayerInput,
   MatchConfig,
+  MatchSnapshot,
+  MatchEventMsg,
+  MatchEnded,
+  MatchServerToClient,
 } from '@team-buddies/game-protocol';
 
 type MessagePayload<T extends C2SAction> = Omit<
@@ -16,6 +20,10 @@ type MessagePayload<T extends C2SAction> = Omit<
 export type GameClientEventMap = {
   session: CustomEvent<SessionState>;
   matchStarting: CustomEvent<{ matchId: string; lockedConfig: unknown }>;
+  matchStarted: CustomEvent<{ matchId: string; startTick: number }>;
+  matchSnapshot: CustomEvent<MatchSnapshot>;
+  matchEvent: CustomEvent<MatchEventMsg['event']>;
+  matchEnded: CustomEvent<MatchEnded>;
   error: CustomEvent<{ code: string; message: string }>;
   disconnected: CustomEvent<{ code: number; reason?: string }>;
 };
@@ -27,12 +35,16 @@ export type GameClientEventMap = {
  * Session creation and joining use the server's HTTP matchmaking endpoints so
  * the server can assign invite codes, validate parameters, and reserve seats.
  * Once in the lobby room, all further communication uses Colyseus messages.
+ *
+ * When the match starts, the client joins the separate `MatchRoom` while
+ * remaining in the `LobbyRoom` for lifecycle events and rematch handling.
  */
 export class GameClient extends EventTarget {
   readonly endpoint: string;
 
   private client: Client | null = null;
   private room: Room | null = null;
+  private matchRoom: Room | null = null;
   private _session: SessionState | null = null;
   private _playerId: string | null = null;
   private _seq = 0;
@@ -50,6 +62,10 @@ export class GameClient extends EventTarget {
 
   get connected(): boolean {
     return this.room !== null;
+  }
+
+  get matchConnected(): boolean {
+    return this.matchRoom !== null;
   }
 
   get session(): SessionState | null {
@@ -146,6 +162,19 @@ export class GameClient extends EventTarget {
   }
 
   /**
+   * Join the authoritative MatchRoom for the active match.
+   */
+  async joinMatchRoom(matchId: string): Promise<void> {
+    this.connect();
+    if (!this.client) return;
+
+    const room = await this.client.joinById<unknown>(matchId, {
+      playerId: this._playerId,
+    });
+    this.attachMatchRoom(room);
+  }
+
+  /**
    * Leave the current session gracefully.
    */
   async leave(consented = true): Promise<void> {
@@ -156,12 +185,37 @@ export class GameClient extends EventTarget {
   }
 
   /**
+   * Leave the match room (for example on rematch teardown).
+   */
+  async leaveMatchRoom(consented = true): Promise<void> {
+    if (!this.matchRoom) return;
+    await this.matchRoom.leave(consented);
+    this.detachMatchRoom();
+  }
+
+  /**
    * Send a protocol message to the server.
    */
   send<T extends C2SAction>(type: T, payload: MessagePayload<T>): void {
     if (!this.room) return;
     const full: ClientToServer = { type, seq: this.nextSeq(), ...payload } as ClientToServer;
     this.room.send(type, full);
+  }
+
+  /**
+   * Send a player input to the MatchRoom.  Inputs sent while not in a match
+   * are silently dropped.
+   */
+  sendInput(input: Omit<PlayerInput, 'seq' | 'type'>): void {
+    if (!this.matchRoom) return;
+    const full: ClientToServer = {
+      type: 'player_input',
+      seq: this.nextSeq(),
+      frame: input.frame,
+      unitId: input.unitId,
+      actions: input.actions,
+    } as ClientToServer;
+    this.matchRoom.send('player_input', full);
   }
 
   updateConfig(patch: Partial<MatchConfig>): void {
@@ -193,14 +247,6 @@ export class GameClient extends EventTarget {
     this.send('chat', { text: text as ChatText });
   }
 
-  sendInput(input: Omit<PlayerInput, 'seq' | 'type'>): void {
-    this.send('player_input', {
-      frame: input.frame,
-      unitId: input.unitId,
-      actions: input.actions,
-    });
-  }
-
   private nextSeq(): number {
     return ++this._seq;
   }
@@ -210,9 +256,6 @@ export class GameClient extends EventTarget {
     this.room = room;
     this._playerId = room.sessionId ?? null;
 
-    // Colyseus rooms expose the authoritative lobby state as a Schema.
-    // Read it once after the first update so the UI can render immediately,
-    // even before any explicit snapshot message arrives.
     room.onStateChange.once(() => {
       this._session = schemaStateToSessionState(this.room!.state);
       this.dispatchEvent(new CustomEvent('session', { detail: this._session }));
@@ -243,6 +286,36 @@ export class GameClient extends EventTarget {
   private detachRoom(): void {
     this.room = null;
     this._session = null;
+    this._playerId = null;
+  }
+
+  private attachMatchRoom(room: Room<unknown>): void {
+    this.detachMatchRoom();
+    this.matchRoom = room;
+
+    this.matchRoom.onMessage('*', (_type, raw) => {
+      this.handleMatchMessage(raw as MatchServerToClient);
+    });
+
+    this.matchRoom.onError((code, message) => {
+      this.dispatchEvent(
+        new CustomEvent('error', {
+          detail: { code: String(code), message: message ?? 'MatchRoom error' },
+        })
+      );
+    });
+
+    this.matchRoom.onLeave((code, reason) => {
+      // Only the lobby connection represents a real session disconnect.
+      // Match-room teardown is handled by returning to the lobby lifecycle.
+      void code;
+      void reason;
+      this.detachMatchRoom();
+    });
+  }
+
+  private detachMatchRoom(): void {
+    this.matchRoom = null;
   }
 
   private handleServerMessage(message: ServerToClient): void {
@@ -333,6 +406,16 @@ export class GameClient extends EventTarget {
           })
         );
         break;
+      case 'match_started':
+        this.dispatchEvent(
+          new CustomEvent('matchStarted', {
+            detail: {
+              matchId: message.matchId,
+              startTick: message.startTick,
+            },
+          })
+        );
+        break;
       case 'error':
         this.dispatchEvent(
           new CustomEvent('error', {
@@ -341,7 +424,31 @@ export class GameClient extends EventTarget {
         );
         break;
       default:
-        // Unknown or match-room messages are ignored by the lobby client.
+        // Unknown or match-room messages routed through the match room handler.
+        break;
+    }
+  }
+
+  private handleMatchMessage(message: MatchServerToClient): void {
+    if (!message || typeof message !== 'object' || !('type' in message)) {
+      return;
+    }
+
+    switch (message.type) {
+      case 'match_snapshot':
+        this.dispatchEvent(
+          new CustomEvent('matchSnapshot', { detail: message })
+        );
+        break;
+      case 'match_event':
+        this.dispatchEvent(
+          new CustomEvent('matchEvent', { detail: message.event })
+        );
+        break;
+      case 'match_ended':
+        this.dispatchEvent(new CustomEvent('matchEnded', { detail: message }));
+        break;
+      default:
         break;
     }
   }
